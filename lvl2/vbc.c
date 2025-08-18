@@ -39,7 +39,9 @@
 typedef struct node {
     enum {
         ADD,
+		SUB,
         MULTI,
+		DIV,
         VAL
     }   type;
     int val;
@@ -60,11 +62,8 @@ void    destroy_tree(node *n)
 {
     if (!n)
         return ;
-    if (n->type != VAL)
-    {
-        destroy_tree(n->l);
-        destroy_tree(n->r);
-    }
+    destroy_tree(n->l);
+    destroy_tree(n->r);
     free(n);
 }
 
@@ -105,7 +104,10 @@ node *parse_factor(char **s)
 	{
 		ret = parse_expr(s);
 		if (!ret || !expect(s, ')'))
+		{
+			destroy_tree(ret);
 			return (NULL);
+		}
 	}
 	else if (isdigit(**s))
 	{
@@ -125,12 +127,16 @@ node *parse_factor(char **s)
 
 node *parse_term(char **s)
 {
+	int op;
 	node *left = parse_factor(s);
 	if (!left)
 		return (NULL);
 	while (**s == '*' || **s == '/')
 	{
-		char op = **s;
+		if (**s == '*')
+			op = MULTI;
+		else
+			op = DIV;
 		(*s)++;
 		node *right = parse_factor(s);
 		if (!right)
@@ -138,7 +144,7 @@ node *parse_term(char **s)
 			destroy_tree(left);
 			return (NULL);
 		}
-		node n = {MULTI, 0, left, right};
+		node n = {op, 0, left, right};
 		left = new_node(n);
 		if (!left)
 		{
@@ -151,12 +157,16 @@ node *parse_term(char **s)
 
 node    *parse_expr(char **s)
 {
+	int op;
 	node *left = parse_term(s);
 	if (!left)
 		return (NULL);
 	while (**s == '+' || **s == '-')
 	{
-		char op = **s;
+		if (**s == '+')
+			op = ADD;
+		else
+			op = SUB;
 		(*s)++;
 		node *right = parse_term(s);
 		if (!right)
@@ -164,7 +174,7 @@ node    *parse_expr(char **s)
 			destroy_tree(left);
 			return (NULL);
 		}
-		node n = {ADD, 0, left, right};
+		node n = {op, 0, left, right};
 		left = new_node(n);
 		if (!left)
 		{
@@ -196,6 +206,10 @@ int eval_tree(node *tree)
             return (eval_tree(tree->l) + eval_tree(tree->r));
         case MULTI:
             return (eval_tree(tree->l) * eval_tree(tree->r));
+		case DIV:
+			return (eval_tree(tree->l) / eval_tree(tree->r));
+		case SUB:
+			return (eval_tree(tree->l) - eval_tree(tree->r));
         case VAL:
             return (tree->val);
     }
@@ -206,7 +220,7 @@ int main(int argc, char **argv)
 {
     if (argc != 2)
         return (1);
-    node *tree = parse_expr(argv[1]);
+    node *tree = parse_expr_wrapper(argv[1]);
     if (!tree)
         return (1);
     printf("%d\n", eval_tree(tree));
